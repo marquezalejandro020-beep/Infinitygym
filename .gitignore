@@ -1,0 +1,61 @@
+# Reproducible dependencies and generated build output
+node_modules/
+.pnpm-store/
+dist/
+
+# Temporary scripts, fixtures, previews and restore-point ZIPs
+tmp/
+
+# Private environment files; only credential-free example templates are allowed
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Credentials, secrets, private keys and local credential stores
+**/credentials/
+**/secrets/
+**/*credential*
+**/*secret*
+**/*private-key*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa
+id_ed25519
+
+# Backups, archives and local recovery copies
+**/backup/
+**/backups/
+**/restore-points/
+*.bak
+*.backup
+*.backup.*
+*.old
+*.orig
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+
+# Specific personal record in the project root
+/Historial_Corporal_GYM-0001_Valeria_Mendez (1).pdf
+
+# Generated reports and exports belong in these output folders
+/exports/
+/generated/
+/reports/generated/
+/receipts/
+/downloads/
+/artifacts/
+
+# Local logs and scratch files
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
