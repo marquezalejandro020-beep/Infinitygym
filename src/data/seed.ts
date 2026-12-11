@@ -1,10 +1,7 @@
 import type { Student } from '../domain/student';
+import { addCalendarDays, todayISO } from '../utils/dateFormatting';
 
-const date = (offset: number) => {
-  const value = new Date();
-  value.setDate(value.getDate() + offset);
-  return [value.getFullYear(), String(value.getMonth() + 1).padStart(2, '0'), String(value.getDate()).padStart(2, '0')].join('-');
-};
+const date = (offset: number) => addCalendarDays(todayISO(), offset);
 
 // Entirely fictional records for prototype demonstration. Never use real personal data here.
 export const seedStudents: Student[] = [

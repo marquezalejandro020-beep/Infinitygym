@@ -9,10 +9,11 @@ import { exportEmployeePayrollExcel, exportGeneralPayrollExcel } from '../utils/
 import './personnel.css';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormatting';
 import { DateInput } from './DateInput';
+import { todayISO } from '../utils/dateFormatting';
 
 const GYM_NAME_KEY = 'forma.personnel.receiptGymName.v1';
-const monthNow = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`; };
-const today = () => monthNow() + `-${String(new Date().getDate()).padStart(2, '0')}`;
+const monthNow = () => todayISO().slice(0, 7);
+const today = () => todayISO();
 const money = (value: string) => value === '' ? 0 : Number(value);
 const emptyEmployee = (): EmployeeInput => ({
   fullName: '', dpi: '', birthDate: '', phone: '', email: '', department: '', municipality: '', address: '', personalNotes: '',
@@ -32,7 +33,7 @@ export function PersonnelView() {
   const [positionFilter, setPositionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
   const [period, setPeriod] = useState(monthNow());
-  const [historyYear, setHistoryYear] = useState(String(new Date().getFullYear()));
+  const [historyYear, setHistoryYear] = useState(todayISO().slice(0, 4));
   const [detailRecord, setDetailRecord] = useState<PayrollRecord | null>(null);
   const [receiptRecord, setReceiptRecord] = useState<PayrollRecord | null>(null);
   const [gymName, setGymName] = useState('');
@@ -98,7 +99,7 @@ export function PersonnelView() {
   if (profile) {
     const employeePayroll = payroll.filter(record => record.employeeId === profile.id).sort((a, b) => b.period.localeCompare(a.period));
     const annual = calculateAnnualPayrollSummary(employeePayroll, historyYear);
-    const years = [...new Set([String(new Date().getFullYear()), ...employeePayroll.map(record => record.period.slice(0, 4))])].sort((a, b) => Number(b) - Number(a));
+    const years = [...new Set([todayISO().slice(0, 4), ...employeePayroll.map(record => record.period.slice(0, 4))])].sort((a, b) => Number(b) - Number(a));
     return <>
       <section className="personnel-back-row"><button className="back-button" onClick={() => setProfile(null)}><ChevronLeft size={16}/> Volver a Personal</button><div><button className="secondary-button" onClick={() => startEdit(profile)}>Editar expediente</button><button className={`secondary-button ${profile.status === 'active' ? 'danger-text' : ''}`} onClick={() => toggleStatus(profile)}>{profile.status === 'active' ? 'Desactivar colaborador' : 'Reactivar colaborador'}</button></div></section>
       {error && <div className="personnel-error">{error}</div>}

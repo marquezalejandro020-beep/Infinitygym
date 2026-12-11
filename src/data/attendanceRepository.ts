@@ -1,4 +1,6 @@
 import type { AttendanceRecord } from '../domain/student';
+import { periodClosureRepository } from './periodClosureRepository';
+import { addCalendarDays, isValidISODate, todayISO } from '../utils/dateFormatting';
 
 export interface AttendanceRepository {
   list(): Promise<AttendanceRecord[]>;
@@ -6,10 +8,7 @@ export interface AttendanceRepository {
 }
 
 const KEY = 'forma.attendance.v1';
-const offsetDate = (offset: number) => {
-  const d = new Date(); d.setDate(d.getDate() + offset);
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-};
+const offsetDate = (offset: number) => addCalendarDays(todayISO(), offset);
 const demoAttendance: AttendanceRecord[] = [
   {id:'att-demo-1',studentId:'demo-1',studentCode:'GYM-0001',studentName:'Valeria Méndez',date:offsetDate(0),checkIn:'07:08'},
   {id:'att-demo-2',studentId:'demo-2',studentCode:'GYM-0002',studentName:'Diego Alvarado',date:offsetDate(0),checkIn:'08:16'},
@@ -28,6 +27,8 @@ class LocalAttendanceRepository implements AttendanceRepository {
     catch { return demoAttendance; }
   }
   async checkIn(input: Omit<AttendanceRecord, 'id'>) {
+    if (!isValidISODate(input.date)) throw new Error('La fecha de asistencia no es válida.');
+    periodClosureRepository.assertOpen(input.date, 'La asistencia');
     const record = { ...input, id: crypto.randomUUID() };
     const rows = await this.list();
     await this.write([record, ...rows]);

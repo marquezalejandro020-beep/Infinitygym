@@ -1,3 +1,5 @@
+import { dateTimeISOInZone, todayISO } from '../utils/dateFormatting';
+
 export const PAYMENT_CONCEPTS = ['Mensualidad', 'Inscripción', 'Renovación de membresía', 'Producto', 'Servicio adicional', 'Otro'] as const;
 export const PAYMENT_METHODS = ['Efectivo', 'Transferencia bancaria', 'Tarjeta', 'Otro'] as const;
 export type PaymentConcept = typeof PAYMENT_CONCEPTS[number];
@@ -39,8 +41,8 @@ export function formatQuetzales(amount: number): string {
 }
 
 export function localDateTimeValue(date = new Date()): string {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
+  return dateTimeISOInZone(date);
 }
 
-export function currentYear(): number { return new Date().getFullYear(); }
+export function currentYear(): number { return Number(todayISO().slice(0, 4)); }
+

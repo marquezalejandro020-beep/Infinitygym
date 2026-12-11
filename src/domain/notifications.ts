@@ -1,4 +1,5 @@
 import type { AttendanceRecord, BodyMeasurement, Student } from './student';
+import { addCalendarDays, isValidISODate, todayISO } from '../utils/dateFormatting';
 
 export type NotificationKind = 'membership-expired' | 'attendance-gap' | 'measurement-due';
 export type NotificationStatus = 'active' | 'resolved';
@@ -22,11 +23,14 @@ export interface GymNotification extends NotificationCandidate {
 
 const DAY_MS = 86_400_000;
 const dateValue = (value: string) => {
+  if (!isValidISODate(value)) return null;
   const [year, month, day] = value.split('-').map(Number);
   return Date.UTC(year, month - 1, day);
 };
-const calendarToday = (now: Date) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-const elapsedDays = (from: string, to: string) => Math.floor((dateValue(to) - dateValue(from)) / DAY_MS);
+const elapsedDays = (from: string, to: string) => {
+  const start = dateValue(from), end = dateValue(to);
+  return start === null || end === null ? null : Math.floor((end - start) / DAY_MS);
+};
 const dayLabel = (days: number) => `${days} ${days === 1 ? 'día' : 'días'}`;
 
 export function deriveNotificationCandidates(
@@ -35,12 +39,12 @@ export function deriveNotificationCandidates(
   measurements: BodyMeasurement[],
   now = new Date(),
 ): NotificationCandidate[] {
-  const today = calendarToday(now);
+  const today = todayISO('America/Guatemala', now);
   const candidates: NotificationCandidate[] = [];
 
   for (const student of students) {
     const overdueDays = elapsedDays(student.expiryDate, today);
-    if (overdueDays > 0) {
+    if (overdueDays !== null && overdueDays > 0) {
       candidates.push({
         id: `membership-expired:${student.id}:${student.expiryDate}`,
         kind: 'membership-expired', studentId: student.id, studentName: student.fullName,
@@ -51,11 +55,11 @@ export function deriveNotificationCandidates(
     }
 
     const lastAttendance = attendances
-      .filter(record => record.studentId === student.id && record.date <= today)
+      .filter(record => record.studentId === student.id && isValidISODate(record.date) && record.date <= today)
       .reduce<string | null>((latest, record) => latest === null || record.date > latest ? record.date : latest, null);
     if (lastAttendance) {
       const absentDays = elapsedDays(lastAttendance, today);
-      if (absentDays > 5) {
+      if (absentDays !== null && absentDays > 5) {
         candidates.push({
           id: `attendance-gap:${student.id}:${lastAttendance}`,
           kind: 'attendance-gap', studentId: student.id, studentName: student.fullName,
@@ -67,12 +71,12 @@ export function deriveNotificationCandidates(
     }
 
     const lastMeasurement = measurements
-      .filter(record => record.studentId === student.id && record.date <= today)
+      .filter(record => record.studentId === student.id && isValidISODate(record.date) && record.date <= today)
       .reduce<string | null>((latest, record) => latest === null || record.date > latest ? record.date : latest, null);
     if (lastMeasurement) {
       const elapsed = elapsedDays(lastMeasurement, today);
-      if (elapsed >= 45) {
-        const nextDue = new Date(dateValue(lastMeasurement) + 45 * DAY_MS).toISOString().slice(0, 10);
+      if (elapsed !== null && elapsed >= 45) {
+        const nextDue = addCalendarDays(lastMeasurement, 45);
         candidates.push({
           id: `measurement-due:${student.id}:${lastMeasurement}`,
           kind: 'measurement-due', studentId: student.id, studentName: student.fullName,

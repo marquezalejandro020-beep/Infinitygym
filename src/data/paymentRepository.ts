@@ -1,5 +1,7 @@
 import type { MembershipRenewalAudit, NewPayment, PaymentRecord } from '../domain/payment';
 import { commitMembershipPayment, recoverPendingMembershipPayment } from './membershipPaymentTransaction';
+import { periodClosureRepository } from './periodClosureRepository';
+import { calendarDateOfDateTime, isValidISODate, parseDateTime } from '../utils/dateFormatting';
 
 export interface PaymentRepository {
   listAll(): Promise<PaymentRecord[]>;
@@ -31,6 +33,19 @@ class LocalPaymentRepository implements PaymentRepository {
   async listByStudent(studentId: string) { return (await this.listAll()).filter(payment=>payment.studentId===studentId); }
 
   private makeRecord(input: NewPayment, membershipRenewal?: MembershipRenewalAudit): PaymentRecord {
+    if (!parseDateTime(input.paidAt)) throw new Error('La fecha y hora del pago no son válidas.');
+    for (const [label, value] of [['inicio del período', input.periodStart], ['fin del período', input.periodEnd]] as const) {
+      if (value && !isValidISODate(value)) throw new Error(`La fecha de ${label} no es válida.`);
+    }
+    if (input.periodStart && input.periodEnd && input.periodEnd < input.periodStart) throw new Error('El fin del período no puede ser anterior al inicio.');
+    if (membershipRenewal) {
+      const dates = [membershipRenewal.previousStartDate, membershipRenewal.previousExpiryDate, membershipRenewal.newStartDate, membershipRenewal.newExpiryDate];
+      if (dates.some(value => !isValidISODate(value))) throw new Error('Las fechas de renovación de membresía no son válidas.');
+      if (membershipRenewal.newExpiryDate <= membershipRenewal.newStartDate) throw new Error('El vencimiento renovado debe ser posterior al inicio del período.');
+    }
+    // Use the actual receipt date; an old membership coverage period does not
+    // move this cash movement into a previously closed month.
+    periodClosureRepository.assertOpen(calendarDateOfDateTime(input.paidAt)!, 'El pago');
     // Keep validation, receipt allocation, and write synchronous so rapid duplicate submits
     // in this browser context cannot overwrite each other's localStorage snapshot.
     const rows=this.read();

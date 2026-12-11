@@ -8,6 +8,7 @@ import { PaymentReceiptDialog } from './PaymentReceiptDialog';
 import './payments.css';
 import { formatDateDDMMYYYY } from '../utils/dateFormatting';
 import { DateInput } from './DateInput';
+import { calendarDateOfDateTime, formatDateTimeDDMMYYYY, isValidISODate, parseDateTime } from '../utils/dateFormatting';
 
 const GYM_NAME_KEY='forma.payments.receiptGymName.v1';
 const PAYMENT_DRAFT_KEY='forma.payments.pendingSubmission.v1';
@@ -35,32 +36,35 @@ export function PaymentsView({students,onStudentsChanged}:{students:Student[];on
   const selectedStudent=students.find(student=>student.id===form.studentId);
   const renewsMembership=form.concept==='Mensualidad'||form.concept==='Renovación de membresía';
   const customRenewal=renewsMembership&&selectedStudent?.membershipType==='Personalizada';
-  const years=useMemo(()=>[...new Set([String(currentYear()),...payments.map(payment=>payment.paidAt.slice(0,4))])].sort((a,b)=>Number(b)-Number(a)),[payments]);
+  const years=useMemo(()=>[...new Set([String(currentYear()),...payments.map(payment=>calendarDateOfDateTime(payment.paidAt)?.slice(0,4)||'')].filter(Boolean))].sort((a,b)=>Number(b)-Number(a)),[payments]);
   const lookup=new Map(students.map(student=>[student.id,student]));
   const filtered=payments.filter(payment=>{
     const student=lookup.get(payment.studentId);
     const haystack=`${student?.fullName||payment.studentNameSnapshot} ${payment.studentNameSnapshot} ${student?.code||payment.studentCodeSnapshot} ${payment.studentCodeSnapshot}`.toLocaleLowerCase('es');
-    const date=payment.paidAt.slice(0,10);
-    return haystack.includes(query.toLocaleLowerCase('es'))&&(!year||payment.paidAt.slice(0,4)===year)&&(!fromDate||date>=fromDate)&&(!toDate||date<=toDate)&&(!conceptFilter||payment.concept===conceptFilter)&&(!methodFilter||payment.method===methodFilter);
+    const date=calendarDateOfDateTime(payment.paidAt)||'';
+    return haystack.includes(query.toLocaleLowerCase('es'))&&(!year||date.slice(0,4)===year)&&(!fromDate||date>=fromDate)&&(!toDate||date<=toDate)&&(!conceptFilter||payment.concept===conceptFilter)&&(!methodFilter||payment.method===methodFilter);
   });
   const today=localDateTimeValue().slice(0,10);
   const month=today.slice(0,7);
-  const totalToday=payments.filter(payment=>payment.paidAt.slice(0,10)===today).reduce((sum,payment)=>sum+payment.amountReceived,0);
-  const totalMonth=payments.filter(payment=>payment.paidAt.slice(0,7)===month).reduce((sum,payment)=>sum+payment.amountReceived,0);
-  const totalYear=payments.filter(payment=>payment.paidAt.slice(0,4)===year).reduce((sum,payment)=>sum+payment.amountReceived,0);
+  const totalToday=payments.filter(payment=>calendarDateOfDateTime(payment.paidAt)===today).reduce((sum,payment)=>sum+payment.amountReceived,0);
+  const totalMonth=payments.filter(payment=>calendarDateOfDateTime(payment.paidAt)?.slice(0,7)===month).reduce((sum,payment)=>sum+payment.amountReceived,0);
+  const totalYear=payments.filter(payment=>calendarDateOfDateTime(payment.paidAt)?.slice(0,4)===year).reduce((sum,payment)=>sum+payment.amountReceived,0);
   const updateForm=<K extends keyof PaymentForm>(key:K,value:PaymentForm[K])=>setForm(prev=>({...prev,[key]:value}));
   const changeStudent=(studentId:string)=>setForm(prev=>({...prev,studentId}));
   const savePayment=async(event:React.FormEvent)=>{
     event.preventDefault();if(submitLock.current)return;submitLock.current=true;setSaving(true);setError('');
     try{
       if(!selectedStudent)throw new Error('Selecciona un alumno existente.');
+      if(!parseDateTime(form.paidAt))throw new Error('La fecha y hora del pago no son válidas.');
+      if((form.periodStart&&!isValidISODate(form.periodStart))||(form.periodEnd&&!isValidISODate(form.periodEnd)))throw new Error('Revisa las fechas del período cubierto.');
       const total=Number(form.totalAmount);
       const received=total;
       if(total===undefined||!Number.isFinite(total)||total<=0)throw new Error('El monto total debe ser mayor que Q0.00.');
       if(form.periodStart&&form.periodEnd&&form.periodEnd<form.periodStart)throw new Error('La fecha final del período debe ser igual o posterior a la fecha inicial.');
       const renewalInput:MembershipRenewalAudit|undefined=renewsMembership?(()=>{
-        if(!selectedStudent.expiryDate)throw new Error('El alumno no tiene una fecha de vencimiento válida para renovar.');
-        const paymentDate=form.paidAt.slice(0,10);
+        if(!isValidISODate(selectedStudent.expiryDate)||!isValidISODate(selectedStudent.startDate))throw new Error('El alumno no tiene fechas de membresía válidas para renovar.');
+        const paymentDate=calendarDateOfDateTime(form.paidAt);
+        if(!paymentDate)throw new Error('La fecha y hora del pago no son válidas.');
         const anchorDate=selectedStudent.expiryDate>=paymentDate?selectedStudent.expiryDate:paymentDate;
         let newExpiryDate:string;
         if(selectedStudent.membershipType==='Personalizada'){
@@ -98,7 +102,7 @@ export function PaymentsView({students,onStudentsChanged}:{students:Student[];on
       await refresh();
       const currentDraft=localStorage.getItem(PAYMENT_DRAFT_KEY);
       if(currentDraft&&JSON.parse(currentDraft).key===idempotencyKey)localStorage.removeItem(PAYMENT_DRAFT_KEY);
-      setLastSaved(saved);setSelectedReceipt(saved);setForm(newForm());
+      setLastSaved(saved);setForm(newForm());
     }catch(cause){setError(cause instanceof Error?cause.message:'No se pudo registrar el pago. Intenta de nuevo.');}
     finally{submitLock.current=false;setSaving(false);}
   };
@@ -107,9 +111,9 @@ export function PaymentsView({students,onStudentsChanged}:{students:Student[];on
   return <>
     <section className="welcome-row payment-welcome"><div><div className="eyebrow"><Wallet size={14}/> CAJA Y MOVIMIENTOS</div><h1>Pagos<span className="heading-period">.</span></h1><p>Registra transacciones y consulta los ingresos efectivamente recibidos.</p></div></section>
     <section className="payment-summary-grid">
-      <PaymentStat label="Recaudado hoy" value={formatQuetzales(totalToday)} note={`${payments.filter(payment=>payment.paidAt.slice(0,10)===today).length} transacciones`} tone="green"/>
-      <PaymentStat label="Recaudado este mes" value={formatQuetzales(totalMonth)} note={new Intl.DateTimeFormat('es-GT',{month:'long'}).format(new Date())} tone="blue"/>
-      <PaymentStat label={`Recaudado en ${year}`} value={formatQuetzales(totalYear)} note={`${payments.filter(payment=>payment.paidAt.slice(0,4)===year).length} transacciones · solo recibido`} tone="violet"/>
+      <PaymentStat label="Recaudado hoy" value={formatQuetzales(totalToday)} note={`${payments.filter(payment=>calendarDateOfDateTime(payment.paidAt)===today).length} transacciones`} tone="green"/>
+      <PaymentStat label="Recaudado este mes" value={formatQuetzales(totalMonth)} note={new Intl.DateTimeFormat('es-GT',{month:'long',timeZone:'UTC'}).format(new Date(`${month}-01T00:00:00Z`))} tone="blue"/>
+      <PaymentStat label={`Recaudado en ${year}`} value={formatQuetzales(totalYear)} note={`${payments.filter(payment=>calendarDateOfDateTime(payment.paidAt)?.slice(0,4)===year).length} transacciones · solo recibido`} tone="violet"/>
     </section>
     <section className="payment-config-card"><label className="field"><span>Nombre del gimnasio para comprobantes</span><input value={gymName} onChange={event=>saveGymName(event.target.value)} placeholder="Opcional; aparece como ‘Nombre del gimnasio’ si queda vacío"/></label><span>Una mensualidad o renovación completa actualiza el período de membresía según el plan.</span></section>
     {lastSaved&&<div className="payment-success"><span>Pago guardado · Recibo {lastSaved.receiptNumber}</span><button type="button" onClick={()=>setSelectedReceipt(lastSaved)}><ReceiptText size={15}/> Ver comprobante</button><button type="button" onClick={()=>setLastSaved(null)} aria-label="Cerrar mensaje">×</button></div>}
@@ -143,7 +147,7 @@ export function PaymentsView({students,onStudentsChanged}:{students:Student[];on
           <label className="payment-filter"><select aria-label="Filtrar concepto" value={conceptFilter} onChange={event=>setConceptFilter(event.target.value)}><option value="">Todos los conceptos</option>{PAYMENT_CONCEPTS.map(value=><option key={value}>{value}</option>)}</select></label>
           <label className="payment-filter"><select aria-label="Filtrar método" value={methodFilter} onChange={event=>setMethodFilter(event.target.value)}><option value="">Todos los métodos</option>{PAYMENT_METHODS.map(value=><option key={value}>{value}</option>)}</select></label>
         </div>
-        <div className="payment-table-wrap"><table className="payment-table"><thead><tr><th>FECHA</th><th>RECIBO</th><th>ALUMNO</th><th>CONCEPTO / PERÍODO</th><th>MONTO RECIBIDO</th><th>MÉTODO</th><th>COMPROBANTE</th></tr></thead><tbody>{filtered.map(payment=>{const student=lookup.get(payment.studentId);return <tr key={payment.id}><td>{formatDateDDMMYYYY(payment.paidAt.slice(0,10))}<small>{payment.paidAt.slice(11,16)}</small></td><td><b>{payment.receiptNumber}</b></td><td>{student?.fullName||payment.studentNameSnapshot}<small>{student?.code||payment.studentCodeSnapshot}</small></td><td>{payment.concept}<small>{payment.description}{(payment.periodStart||payment.periodEnd)&&` · ${formatDateDDMMYYYY(payment.periodStart)} a ${formatDateDDMMYYYY(payment.periodEnd)}`}{payment.membershipRenewal&&` · Vencimiento: ${formatDateDDMMYYYY(payment.membershipRenewal.previousExpiryDate)} → ${formatDateDDMMYYYY(payment.membershipRenewal.newExpiryDate)}`}</small></td><td className="payment-amount">{formatQuetzales(payment.amountReceived)}</td><td>{payment.method}</td><td><button type="button" className="receipt-view-button" onClick={()=>setSelectedReceipt(payment)}><ReceiptText size={14}/> Ver</button></td></tr>;})}{ready&&filtered.length===0&&<tr><td colSpan={7}><div className="payment-empty">{payments.length?'No hay transacciones con esos filtros.':'Aún no hay pagos registrados.'}</div></td></tr>}</tbody></table></div>
+        <div className="payment-table-wrap"><table className="payment-table"><thead><tr><th>FECHA</th><th>RECIBO</th><th>ALUMNO</th><th>CONCEPTO / PERÍODO</th><th>MONTO RECIBIDO</th><th>MÉTODO</th><th>COMPROBANTE</th></tr></thead><tbody>{filtered.map(payment=>{const student=lookup.get(payment.studentId);const dateText=formatDateTimeDDMMYYYY(payment.paidAt);return <tr key={payment.id}><td>{dateText.split(' ')[0]}<small>{dateText.split(' ')[1]||''}</small></td><td><b>{payment.receiptNumber}</b></td><td>{student?.fullName||payment.studentNameSnapshot}<small>{student?.code||payment.studentCodeSnapshot}</small></td><td>{payment.concept}<small>{payment.description}{(payment.periodStart||payment.periodEnd)&&` · ${formatDateDDMMYYYY(payment.periodStart)} a ${formatDateDDMMYYYY(payment.periodEnd)}`}{payment.membershipRenewal&&` · Vencimiento: ${formatDateDDMMYYYY(payment.membershipRenewal.previousExpiryDate)} → ${formatDateDDMMYYYY(payment.membershipRenewal.newExpiryDate)}`}</small></td><td className="payment-amount">{formatQuetzales(payment.amountReceived)}</td><td>{payment.method}</td><td><button type="button" className="receipt-view-button" onClick={()=>setSelectedReceipt(payment)}><ReceiptText size={14}/> Ver</button></td></tr>;})}{ready&&filtered.length===0&&<tr><td colSpan={7}><div className="payment-empty">{payments.length?'No hay transacciones con esos filtros.':'Aún no hay pagos registrados.'}</div></td></tr>}</tbody></table></div>
         <footer className="payment-table-footer"><span><b>{filtered.length}</b> transacciones visibles · total recibido: <b>{formatQuetzales(filtered.reduce((sum,payment)=>sum+payment.amountReceived,0))}</b></span><span>El historial conserva todas las transacciones</span></footer>
       </section>
     </section>

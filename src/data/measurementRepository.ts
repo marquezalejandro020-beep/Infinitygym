@@ -1,4 +1,6 @@
 import type { BodyMeasurement } from '../domain/student';
+import { periodClosureRepository } from './periodClosureRepository';
+import { addCalendarDays, isValidISODate, todayISO } from '../utils/dateFormatting';
 
 export interface MeasurementRepository {
   listAll(): Promise<BodyMeasurement[]>;
@@ -10,10 +12,7 @@ export interface MeasurementRepository {
 const LEGACY_KEY = 'forma.measurements.v1';
 const BACKUP_KEY = 'forma.measurements.v1.backup-inch-migration';
 const CURRENT_KEY = 'forma.measurements.v2';
-const dateOffset = (offset: number) => {
-  const d = new Date(); d.setDate(d.getDate() + offset);
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-};
+const dateOffset = (offset: number) => addCalendarDays(todayISO(), offset);
 const demoMeasurements = [
   {id:'measure-demo-1',studentId:'demo-1',date:dateOffset(-35),weightKg:68.4,heightCm:164,neckCm:33,shoulderCm:101,leftArmCm:28,rightArmCm:28.5,chestCm:91,waistCm:78,abdomenCm:84,glutesCm:98,leftThighCm:55,rightThighCm:55,leftCalfCm:35,rightCalfCm:35,bodyFatPercent:27.1,bmi:25.4},
   {id:'measure-demo-2',studentId:'demo-1',date:dateOffset(0),weightKg:67.2,heightCm:164,neckCm:33,shoulderCm:102,leftArmCm:28.5,rightArmCm:29,chestCm:92,waistCm:76,abdomenCm:82,glutesCm:98,leftThighCm:55,rightThighCm:55.5,leftCalfCm:35,rightCalfCm:35,bodyFatPercent:25.8,bmi:25},
@@ -75,14 +74,19 @@ class LocalMeasurementRepository implements MeasurementRepository {
   async listAll() { return [...await this.all()].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)); }
   async listByStudent(studentId: string) { return (await this.all()).filter(row => row.studentId === studentId).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)); }
   async create(input: Omit<BodyMeasurement, 'id'>) {
+    if (!isValidISODate(input.date)) throw new Error('La fecha de evaluación no es válida.');
+    periodClosureRepository.assertOpen(input.date, 'La evaluación corporal');
     const record = { ...input, id: crypto.randomUUID() };
     localStorage.setItem(CURRENT_KEY, JSON.stringify([...await this.all(), record]));
     return record;
   }
   async update(id: string, input: Omit<BodyMeasurement, 'id'>) {
+    if (!isValidISODate(input.date)) throw new Error('La fecha de evaluación no es válida.');
     const rows = await this.all();
     const existing = rows.find(row => row.id === id);
     if (!existing) throw new Error('No se encontró la evaluación que se desea editar.');
+    periodClosureRepository.assertOpen(existing.date, 'La evaluación corporal');
+    periodClosureRepository.assertOpen(input.date, 'La nueva fecha de evaluación');
     const record = { ...input, id };
     localStorage.setItem(CURRENT_KEY, JSON.stringify(rows.map(row => row.id === id ? record : row)));
     return record;

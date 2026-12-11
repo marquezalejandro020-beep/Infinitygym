@@ -1,3 +1,5 @@
+import { dateTimeISOInZone } from '../utils/dateFormatting';
+
 export type EmploymentStatus = 'active' | 'inactive';
 export type PayrollStatus = 'pending' | 'paid' | 'corrected';
 export type PayrollMethod = 'Efectivo' | 'Transferencia bancaria' | 'Cheque' | 'Otro';
@@ -101,9 +103,7 @@ export const payrollPeriodLabel = (period: string) => {
   return new Intl.DateTimeFormat('es-GT', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
 };
 
-export const localDateTimeValue = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-};
+/** Returns a wall-clock date-time for the Guatemala timezone, suitable for the payroll form. */
+export const localDateTimeValue = () => dateTimeISOInZone(new Date(), 'America/Guatemala');
 
 export const newPayrollLine = (): PayrollLine => ({ id: crypto.randomUUID(), concept: '', amount: 0, notes: '' });

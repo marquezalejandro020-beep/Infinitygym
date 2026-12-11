@@ -1,6 +1,6 @@
-import { formatDateDDMMYYYY } from '../utils/dateFormatting';
+import { formatDateDDMMYYYY, isValidISODate, parseISODate, todayISO } from '../utils/dateFormatting';
 
-export type MembershipStatus = 'active' | 'expiring' | 'expired';
+export type MembershipStatus = 'active' | 'expiring' | 'expired' | 'invalid';
 
 export interface Student {
   id: string;
@@ -66,14 +66,17 @@ export interface BodyMeasurement {
 
 export interface MembershipInfo {
   status: MembershipStatus;
-  daysRemaining: number;
+  daysRemaining: number | null;
 }
 
 // Use calendar dates rather than elapsed hours to avoid timezone/DST drift.
 export function getMembershipInfo(expiryDate: string, today = new Date()): MembershipInfo {
-  const [year, month, day] = expiryDate.split('-').map(Number);
-  const expiry = Date.UTC(year, month - 1, day);
-  const current = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const expiryParts = parseISODate(expiryDate);
+  if (!expiryParts) return { status: 'invalid', daysRemaining: null };
+  const todayParts = parseISODate(todayISO('America/Guatemala', today));
+  if (!todayParts) return { status: 'invalid', daysRemaining: null };
+  const expiry = Date.UTC(expiryParts.year, expiryParts.month - 1, expiryParts.day);
+  const current = Date.UTC(todayParts.year, todayParts.month - 1, todayParts.day);
   const daysRemaining = Math.round((expiry - current) / 86_400_000);
   if (daysRemaining < 0) return { status: 'expired', daysRemaining };
   if (daysRemaining <= 7) return { status: 'expiring', daysRemaining };
@@ -86,13 +89,18 @@ export function formatDate(value: string): string {
 
 /** Adds calendar months and clamps end-of-month dates (e.g. Jan 31 + 1 month = Feb 28). */
 export function addMembershipDuration(startDate: string, membershipType: string): string {
-  if (!startDate) return '';
+  if (!isValidISODate(startDate)) return '';
   const months: Record<string, number> = { Mensual: 1, Trimestral: 3, Semestral: 6, Anual: 12 };
   const duration = months[membershipType];
   if (!duration) return '';
-  const [year, month, day] = startDate.split('-').map(Number);
-  const destination = new Date(Date.UTC(year, month - 1 + duration, 1));
-  const lastDay = new Date(Date.UTC(destination.getUTCFullYear(), destination.getUTCMonth() + 1, 0)).getUTCDate();
+  const { year, month, day } = parseISODate(startDate)!;
+  const destination = new Date(0);
+  destination.setUTCHours(0, 0, 0, 0);
+  destination.setUTCFullYear(year, month - 1 + duration, 1);
+  const lastDate = new Date(0);
+  lastDate.setUTCHours(0, 0, 0, 0);
+  lastDate.setUTCFullYear(destination.getUTCFullYear(), destination.getUTCMonth() + 1, 0);
+  const lastDay = lastDate.getUTCDate();
   destination.setUTCDate(Math.min(day, lastDay));
   return `${destination.getUTCFullYear()}-${String(destination.getUTCMonth() + 1).padStart(2, '0')}-${String(destination.getUTCDate()).padStart(2, '0')}`;
 }

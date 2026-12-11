@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Respaldo local de INFINITY GYM</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172b3a; background: #f3f6f8; }
+      body { box-sizing: border-box; max-width: 760px; margin: 0 auto; padding: 32px 20px; }
+      main { padding: 28px; border: 1px solid #d8e0e6; border-radius: 14px; background: white; box-shadow: 0 8px 28px #01264312; }
+      h1 { margin-top: 0; color: #012643; }
+      p { line-height: 1.55; }
+      button { border: 0; border-radius: 8px; padding: 12px 18px; background: #012643; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+      button:disabled { opacity: .55; cursor: wait; }
+      #status { margin-top: 18px; padding: 12px; border-radius: 8px; background: #f1f4f6; white-space: pre-wrap; overflow-wrap: anywhere; }
+      #status[data-kind="error"] { color: #8d1c1c; background: #fff0f0; }
+      #status[data-kind="success"] { color: #175333; background: #edf8f0; }
+      #keys { max-height: 260px; overflow: auto; padding-left: 24px; font: 13px/1.6 ui-monospace, monospace; }
+      .notice { border-left: 4px solid #b18c3f; padding-left: 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Respaldo local de INFINITY GYM</h1>
+      <p>Esta herramienta captura únicamente valores de claves cuyo nombre comienza con <code>forma.</code> en este origen. No ofrece restauración ni importación.</p>
+      <p class="notice"><strong>Antes de iniciar el respaldo:</strong> cierra todas las pestañas de INFINITY GYM abiertas en Chrome, no utilices la aplicación durante la captura y mantén abierta únicamente esta página de respaldo. Web Locks impide capturas simultáneas de esta herramienta, pero no bloquea escrituras realizadas por otras páginas de la aplicación. Elige una carpeta privada fuera de la carpeta del proyecto; el navegador no permite que esta página compruebe la ruta elegida.</p>
+      <p id="origin"></p>
+      <p id="inventory">Preparando herramienta de respaldo. El inventario se consultará únicamente después de obtener el bloqueo exclusivo.</p>
+      <ul id="keys" aria-label="Claves forma encontradas"></ul>
+      <button id="capture" type="button" disabled>Crear respaldo JSON y manifiesto</button>
+      <div id="status" role="status" aria-live="polite">La captura todavía no se ha iniciado.</div>
+    </main>
+    <script src="/tools/localStorageBackup.js" defer></script>
+  </body>
+</html>
